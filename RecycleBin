@@ -1,0 +1,128 @@
+#
+# ~/.bashrc
+#
+
+# If not running interactively, don't do anything
+[[ $- != *i* ]] && return
+
+alias ls='ls --color=auto'
+PS1='[\u@\h \W]\$ '
+
+# linux-recycle-bin
+# A lightweight CLI Recycle Bin for Bash with cross-desktop icon updates
+
+rm() {
+    mkdir -p ~/RecycleBin
+    for item in "$@"; do
+        # Skip flags, check for existing files OR broken symlinks
+        if [[ "$item" != -* ]] && { [ -e "$item" ] || [ -L "$item" ]; }; then
+            local orig_path base_name dest_name
+            orig_path=$(realpath -s "$item")
+            base_name=$(basename "$item")
+            dest_name="${base_name}_$(date +%s%N)"
+
+            mv "$item" ~/RecycleBin/"$dest_name"
+            echo "$dest_name|$orig_path" >> ~/RecycleBin/.history.log
+        fi
+    done
+    update_bin_icon
+}
+
+# Restore a specific file OR everything with --all
+restore() {
+    if [ ! -s ~/RecycleBin/.history.log ]; then
+        echo "Nothing to restore!"
+        return
+    fi
+
+    # Restore EVERYTHING if --all or -a is passed
+    if [[ "$1" == "--all" || "$1" == "-a" ]]; then
+        while IFS='|' read -r stored_name orig_path; do
+            if [ -e ~/RecycleBin/"$stored_name" ] || [ -L ~/RecycleBin/"$stored_name" ]; then
+                mkdir -p "$(dirname "$orig_path")"
+                mv -i ~/RecycleBin/"$stored_name" "$orig_path"
+                echo "Restored: $orig_path"
+            fi
+        done < ~/RecycleBin/.history.log
+
+        > ~/RecycleBin/.history.log
+        update_bin_icon
+        echo "All items restored!"
+        return
+    fi
+
+    # If no filename is given, list deleted files
+    if [ -z "$1" ]; then
+        echo "Deleted files available to restore:"
+        awk -F'|' '{print " - " $2}' ~/RecycleBin/.history.log
+        echo "Usage: restore <filename>  OR  restore --all"
+        return
+    fi
+
+    # Exact string match on the filename portion of orig_path
+    local match
+    match=$(awk -F'|' -v target="$1" '$2 ~ "/" target "$" && substr($2, length($2) - length(target)) == "/" target' ~/RecycleBin/.history.log | tail -n 1)
+
+    if [ -z "$match" ]; then
+        echo "Could not find '$1' in Recycle Bin history."
+        return
+    fi
+
+    local stored_name orig_path
+    stored_name="${match%%|*}"
+    orig_path="${match#*|}"
+
+    mkdir -p "$(dirname "$orig_path")"
+    mv -i ~/RecycleBin/"$stored_name" "$orig_path"
+
+    # Safely filter out the exact restored entry without regex pitfalls
+    awk -F'|' -v id="$stored_name" '$1 != id' ~/RecycleBin/.history.log > ~/RecycleBin/.history.tmp
+    mv ~/RecycleBin/.history.tmp ~/RecycleBin/.history.log
+
+    update_bin_icon
+    echo "Restored to: $orig_path"
+}
+
+# Swap folder icon based on active Desktop Environment
+update_bin_icon() {
+    local full_icon="$HOME/.local/share/icons/full-bin.png"
+    local empty_icon="$HOME/.local/share/icons/empty-bin.png"
+    local target_icon
+
+    # Check if there are any files besides .history.log and .directory
+    if [ -n "$(ls -A ~/RecycleBin 2>/dev/null | grep -Ev '^(\.history\.log|\.directory)$')" ]; then
+        target_icon="$full_icon"
+    else
+        target_icon="$empty_icon"
+    fi
+
+    [ -f "$target_icon" ] || return
+
+    case "${XDG_CURRENT_DESKTOP,,}" in
+        *kde*|*plasma*)
+            printf "[Desktop Entry]\nIcon=%s\n" "$target_icon" > ~/RecycleBin/.directory
+            ;;
+        *gnome*|*xfce*|*cinnamon*|*mate*)
+            if command -v gio >/dev/null 2>&1; then
+                gio set ~/RecycleBin metadata::custom-icon "file://$target_icon" 2>/dev/null
+            fi
+            ;;
+    esac
+}
+
+# Empty the Recycle Bin safely with confirmation
+emptybin() {
+    if [ -z "$(ls -A ~/RecycleBin 2>/dev/null | grep -Ev '^(\.history\.log|\.directory)$')" ]; then
+        echo "Recycle Bin is already empty!"
+        return
+    fi
+
+    read -r -p "Permanently delete everything in Recycle Bin? (y/n): " confirm
+    if [[ "$confirm" == [yY] || "$confirm" == [yY][eE][sS] ]]; then
+        command rm -rf ~/RecycleBin/* ~/RecycleBin/.[!.]* ~/RecycleBin/..?* 2>/dev/null
+        update_bin_icon
+        echo "Recycle Bin emptied!"
+    else
+        echo "Action canceled."
+    fi
+}
