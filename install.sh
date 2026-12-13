@@ -4,7 +4,8 @@ set -e
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ICON_DIR="$HOME/.local/share/icons"
-SOURCE_LINE="source \"$REPO_DIR/recycle-bin.sh\""
+REPO_BASHRC="$REPO_DIR/.bashrc"
+USER_BASHRC="$HOME/.bashrc"
 
 echo "Installing linux-recycle-bin..."
 
@@ -21,16 +22,25 @@ else
     exit 1
 fi
 
-# 3. Add source line to ~/.bashrc if not already present
-if ! grep -Fq "$SOURCE_LINE" "$HOME/.bashrc"; then
-    printf "\n# linux-recycle-bin\n%s\n" "$SOURCE_LINE" >> "$HOME/.bashrc"
-    echo "Added source line to ~/.bashrc"
+# 3. Append the recycle bin functions to ~/.bashrc if not already added
+if [ ! -f "$REPO_BASHRC" ]; then
+    echo "Error: .bashrc not found in $REPO_DIR"
+    exit 1
+fi
+
+if ! grep -Fq "# >>> linux-recycle-bin >>>" "$USER_BASHRC" 2>/dev/null; then
+    {
+        printf "\n# >>> linux-recycle-bin >>>\n"
+        cat "$REPO_BASHRC"
+        printf "\n# <<< linux-recycle-bin <<<\n"
+    } >> "$USER_BASHRC"
+    echo "Added linux-recycle-bin functions to ~/.bashrc"
 else
-    echo "Already configured in ~/.bashrc"
+    echo "Already installed in ~/.bashrc"
 fi
 
 # 4. Apply the initial empty folder icon right away
-source "$REPO_DIR/recycle-bin.sh"
+source "$REPO_BASHRC"
 update_bin_icon
 
 echo "Installation complete! Run 'source ~/.bashrc' or open a new terminal to start using it."
