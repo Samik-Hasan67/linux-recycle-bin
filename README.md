@@ -1,5 +1,5 @@
 # linux-recycle-bin
-A windows style terminal recycle bin so that you don't delete all your files with sudo rm -rf.
+A windows style terminal recycle bin so that you don't delete all your files with rm -rf.
 
 A lightweight, dependency-free CLI Recycle Bin for Bash that intercepts rm, logs original file paths, lets you restore deleted files anytime, and dynamically updates your ~/RecycleBin folder icon across desktop environments.
 
