@@ -28,13 +28,10 @@ A lightweight, dependency-free CLI Recycle Bin for Bash that intercepts rm, logs
 1. Clone the repository:
    git clone https://github.com ~/linux-recycle-bin
 
-2. Add custom icons (optional):
-   Place two PNG icons in ~/.local/share/icons/:
-   - ~/.local/share/icons/empty-bin.png
-   - ~/.local/share/icons/full-bin.png
+2. Run the installer script:
+   bash ~/linux-recycle-bin/install.sh
 
-3. Source the script in your ~/.bashrc:
-   echo 'source ~/linux-recycle-bin/recycle-bin.sh' >> ~/.bashrc
+3. Reload your terminal configuration:
    source ~/.bashrc
 
 ---
