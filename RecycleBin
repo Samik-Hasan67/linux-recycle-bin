@@ -3,9 +3,18 @@
 
 rm() {
     mkdir -p ~/RecycleBin
+    local end_of_opts=0
     for item in "$@"; do
+        if [[ $end_of_opts -eq 0 && "$item" == "--" ]]; then
+            end_of_opts=1
+            continue
+        fi
+
+        # Strip trailing slash (except root '/') so symlinked directories aren't dereferenced
+        [[ "$item" != "/" ]] && item="${item%/}"
+
         # Skip flags, check for existing files OR broken symlinks
-        if [[ "$item" != -* ]] && { [ -e "$item" ] || [ -L "$item" ]; }; then
+        if [[ $end_of_opts -eq 1 || "$item" != -* ]] && { [ -e "$item" ] || [ -L "$item" ]; }; then
             local orig_path base_name dest_name
             orig_path=$(realpath -s "$item")
             base_name=$(basename "$item")
@@ -27,13 +36,13 @@ restore() {
 
     # Restore EVERYTHING if --all or -a is passed
     if [[ "$1" == "--all" || "$1" == "-a" ]]; then
-        while IFS='|' read -r stored_name orig_path; do
+        while IFS='|' read -r -u 3 stored_name orig_path; do
             if [ -e ~/RecycleBin/"$stored_name" ] || [ -L ~/RecycleBin/"$stored_name" ]; then
                 mkdir -p "$(dirname "$orig_path")"
                 mv -i ~/RecycleBin/"$stored_name" "$orig_path"
                 echo "Restored: $orig_path"
             fi
-        done < ~/RecycleBin/.history.log
+        done 3< ~/RecycleBin/.history.log
 
         > ~/RecycleBin/.history.log
         update_bin_icon
@@ -109,7 +118,7 @@ emptybin() {
 
     read -r -p "Permanently delete everything in Recycle Bin? (y/n): " confirm
     if [[ "$confirm" == [yY] || "$confirm" == [yY][eE][sS] ]]; then
-        command rm -rf ~/RecycleBin/* ~/RecycleBin/.[!.]* ~/RecycleBin/..?* 2>/dev/null
+        find ~/RecycleBin -mindepth 1 -maxdepth 1 ! -name '.directory' -exec command rm -rf {} +
         update_bin_icon
         echo "Recycle Bin emptied!"
     else
