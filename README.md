@@ -26,7 +26,7 @@ A lightweight, dependency-free CLI Recycle Bin for Bash that intercepts rm, logs
 ## Installation
 
 1. Clone the repository:
-   git clone https://github.com ~/linux-recycle-bin
+   git clone https://github.com/Samik-Hasan67/linux-recycle-bin ~/linux-recycle-bin
 
 2. Run the installer script:
    bash ~/linux-recycle-bin/install.sh
