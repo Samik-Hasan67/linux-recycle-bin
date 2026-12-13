@@ -36,6 +36,19 @@ A lightweight, dependency-free CLI Recycle Bin for Bash that intercepts rm, logs
 
 ---
 
+## Uninstallation
+
+1. Run the uninstaller script:
+   bash ~/linux-recycle-bin/uninstall.sh
+
+2. Restore the default rm command in your current terminal (or simply open a new terminal):
+   unset -f rm restore update_bin_icon emptybin
+
+3. Remove the cloned repository folder (optional):
+   rm -rf ~/linux-recycle-bin
+
+---
+
 ## Usage
 
 ### Move files to the Recycle Bin
