@@ -93,6 +93,9 @@ Exec=xdg-open \$HOME/RecycleBin
 EOF
 chmod +x ~/Desktop/RecycleBin.desktop
 ```
+and also run
+```ln -s ~/RecycleBin ~/Desktop/RecycleBin```
+
 *(Tip: On GNOME or Cinnamon, right-click the file on your Desktop and select **"Allow Launching"**).*
 
 ### Option 2: Pin to Your File Manager Sidebar
