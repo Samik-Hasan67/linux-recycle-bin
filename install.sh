@@ -4,7 +4,7 @@ set -e
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ICON_DIR="$HOME/.local/share/icons"
-REPO_BASHRC="$REPO_DIR/.bashrc"
+REPO_BASHRC="$REPO_DIR/RecycleBin"
 USER_BASHRC="$HOME/.bashrc"
 
 echo "Installing linux-recycle-bin..."
