@@ -76,6 +76,27 @@ emptybin
 If you ever need to permanently delete a file immediately without sending it to ~/RecycleBin, prefix rm with command:
 command rm -rf file.txt
 
+## Pinning the Recycle Bin to Your Desktop (Recommended)
+
+To actually see the dynamic empty/full Windows Recycle Bin icon update in real time, pin `~/RecycleBin` to your Desktop or File Manager sidebar:
+
+### Option 1: Create a Desktop Shortcut (All Desktop Environments)
+Create a `.desktop` file so it appears right on your Desktop:
+
+```bash
+cat << 'EOF' > ~/Desktop/RecycleBin.desktop
+[Desktop Entry]
+Type=Application
+Name=Recycle Bin
+Icon=user-trash
+Exec=xdg-open \$HOME/RecycleBin
+EOF
+chmod +x ~/Desktop/RecycleBin.desktop
+```
+*(Tip: On GNOME or Cinnamon, right-click the file on your Desktop and select **"Allow Launching"**).*
+
+### Option 2: Pin to Your File Manager Sidebar
+Open your file manager (Dolphin, Nautilus/Files, Thunar, or Nemo) and drag **`~/RecycleBin`** into the left **Places / Bookmarks** sidebar for one-click access.
 ---
 
 ## Notes
