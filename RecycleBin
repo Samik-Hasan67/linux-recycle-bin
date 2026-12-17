@@ -4,27 +4,58 @@
 rm() {
     mkdir -p ~/RecycleBin
     local end_of_opts=0
+    local status=0
+    local force=0
+
+    # Check if -f / --force is passed (standard rm suppresses missing-file errors with -f)
+    for arg in "$@"; do
+        [[ "$arg" == "--" ]] && break
+        if [[ "$arg" == "--force" || ( "$arg" == -* && "$arg" != --* && "$arg" == *f* ) ]]; then
+            force=1
+        fi
+    done
+
     for item in "$@"; do
         if [[ $end_of_opts -eq 0 && "$item" == "--" ]]; then
             end_of_opts=1
             continue
         fi
 
+        # Skip option flags
+        if [[ $end_of_opts -eq 0 && "$item" == -* ]]; then
+            continue
+        fi
+
         # Strip trailing slash (except root '/') so symlinked directories aren't dereferenced
         [[ "$item" != "/" ]] && item="${item%/}"
 
-        # Skip flags, check for existing files OR broken symlinks
-        if [[ $end_of_opts -eq 1 || "$item" != -* ]] && { [ -e "$item" ] || [ -L "$item" ]; }; then
+        # Refuse '.' and '..' just like standard rm
+        if [[ "$item" == "." || "$item" == ".." || "$item" == */. || "$item" == */.. ]]; then
+            echo "rm: refusing to remove '.' or '..' directory: skipping '$item'" >&2
+            status=1
+            continue
+        fi
+
+        # Move existing files or broken symlinks to RecycleBin
+        if [ -e "$item" ] || [ -L "$item" ]; then
             local orig_path base_name dest_name
             orig_path=$(realpath -s "$item")
-            base_name=$(basename "$item")
+            base_name=$(basename -- "$item")
             dest_name="${base_name}_$(date +%s%N)"
 
-            mv "$item" ~/RecycleBin/"$dest_name"
-            echo "$dest_name|$orig_path" >> ~/RecycleBin/.history.log
+            if mv -- "$item" ~/RecycleBin/"$dest_name"; then
+                echo "$dest_name|$orig_path" >> ~/RecycleBin/.history.log
+            else
+                status=1
+            fi
+        elif [[ $force -eq 0 ]]; then
+            echo "rm: cannot remove '$item': No such file or directory" >&2
+            status=1
         fi
     done
+
     update_bin_icon
+    return $status
 }
 
 # Restore a specific file OR everything with --all
@@ -36,17 +67,30 @@ restore() {
 
     # Restore EVERYTHING if --all or -a is passed
     if [[ "$1" == "--all" || "$1" == "-a" ]]; then
+        : > ~/RecycleBin/.history.tmp
+
         while IFS='|' read -r -u 3 stored_name orig_path; do
             if [ -e ~/RecycleBin/"$stored_name" ] || [ -L ~/RecycleBin/"$stored_name" ]; then
-                mkdir -p "$(dirname "$orig_path")"
-                mv -i ~/RecycleBin/"$stored_name" "$orig_path"
-                echo "Restored: $orig_path"
+                mkdir -p "$(dirname -- "$orig_path")"
+                mv -i -- ~/RecycleBin/"$stored_name" "$orig_path"
+
+                # Keep entry in history if user answered 'n' to mv -i overwrite prompt
+                if [ -e ~/RecycleBin/"$stored_name" ] || [ -L ~/RecycleBin/"$stored_name" ]; then
+                    echo "$stored_name|$orig_path" >> ~/RecycleBin/.history.tmp
+                else
+                    echo "Restored: $orig_path"
+                fi
             fi
         done 3< ~/RecycleBin/.history.log
 
-        > ~/RecycleBin/.history.log
+        mv ~/RecycleBin/.history.tmp ~/RecycleBin/.history.log
         update_bin_icon
-        echo "All items restored!"
+
+        if [ ! -s ~/RecycleBin/.history.log ]; then
+            echo "All items restored!"
+        else
+            echo "Finished restore (skipped items remain in Recycle Bin)."
+        fi
         return
     fi
 
@@ -58,28 +102,31 @@ restore() {
         return
     fi
 
-    # Exact string match on the filename portion of orig_path
+    # Pure string-slice match (avoids regex metacharacter errors on names like c++.cpp)
     local match
-    match=$(awk -F'|' -v target="$1" '$2 ~ "/" target "$" && substr($2, length($2) - length(target)) == "/" target' ~/RecycleBin/.history.log | tail -n 1)
+    match=$(awk -F'|' -v target="$1" 'length($2) > length(target) && substr($2, length($2) - length(target)) == "/" target' ~/RecycleBin/.history.log | tail -n 1)
 
     if [ -z "$match" ]; then
         echo "Could not find '$1' in Recycle Bin history."
-        return
+        return 1
     fi
 
     local stored_name orig_path
     stored_name="${match%%|*}"
     orig_path="${match#*|}"
 
-    mkdir -p "$(dirname "$orig_path")"
-    mv -i ~/RecycleBin/"$stored_name" "$orig_path"
+    mkdir -p "$(dirname -- "$orig_path")"
+    mv -i -- ~/RecycleBin/"$stored_name" "$orig_path"
 
-    # Safely filter out the exact restored entry without regex pitfalls
-    awk -F'|' -v id="$stored_name" '$1 != id' ~/RecycleBin/.history.log > ~/RecycleBin/.history.tmp
-    mv ~/RecycleBin/.history.tmp ~/RecycleBin/.history.log
-
-    update_bin_icon
-    echo "Restored to: $orig_path"
+    # Only remove from history if the file was actually moved out of RecycleBin
+    if [ ! -e ~/RecycleBin/"$stored_name" ] && [ ! -L ~/RecycleBin/"$stored_name" ]; then
+        awk -F'|' -v id="$stored_name" '$1 != id' ~/RecycleBin/.history.log > ~/RecycleBin/.history.tmp
+        mv ~/RecycleBin/.history.tmp ~/RecycleBin/.history.log
+        update_bin_icon
+        echo "Restored to: $orig_path"
+    else
+        echo "Restore skipped: '$orig_path' was not overwritten."
+    fi
 }
 
 # Swap folder icon based on active Desktop Environment
@@ -95,7 +142,7 @@ update_bin_icon() {
         target_icon="$empty_icon"
     fi
 
-    [ -f "$target_icon" ] || return
+    [ -f "$target_icon" ] || return 0
 
     case "${XDG_CURRENT_DESKTOP,,}" in
         *kde*|*plasma*)
@@ -103,7 +150,7 @@ update_bin_icon() {
             ;;
         *gnome*|*xfce*|*cinnamon*|*mate*)
             if command -v gio >/dev/null 2>&1; then
-                gio set ~/RecycleBin metadata::custom-icon "file://$target_icon" 2>/dev/null
+                gio set ~/RecycleBin metadata::custom-icon "file://$target_icon" 2>/dev/null || true
             fi
             ;;
     esac
